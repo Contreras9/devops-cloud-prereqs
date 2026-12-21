@@ -16,7 +16,7 @@
 
 ## 1. Components of a Computer Network
 
-_Lecture 47_
+_Lecture 74_
 
 ### What is a computer network?
 
@@ -38,7 +38,7 @@ These are the components generally used to create a computer network.
 
 ## 2. OSI Model
 
-_Lecture 47_
+_Lecture 74_
 
 ### Overview
 
@@ -133,7 +133,7 @@ _Lecture 47_
 
 ## 3. Classification
 
-_Lecture 48_
+_Lecture 75_
 
 Networks are classified by **geography**, meaning how large an area they cover.
 
@@ -151,7 +151,7 @@ From smallest to largest: **PAN → LAN → CAN → MAN → WAN**. The internet 
 
 ## 4. Devices
 
-_Lecture 48_
+_Lecture 75_
 
 ### Switch
 
@@ -173,7 +173,7 @@ _Lecture 48_
 
 ## 5. Home Network
 
-_Lecture 48_
+_Lecture 75_
 
 You connect your computer, laptop or smartphone to your **Wi-Fi or wired router**. But a home "router" is **not just a router**. It's several devices in one box:
 
@@ -200,7 +200,7 @@ Traffic generated on your laptop goes to the switch, then the router, then the m
 
 ## 6. IP Addresses
 
-_Lecture 48_
+_Lecture 75_
 
 Every device on a network has an **IP address**.
 

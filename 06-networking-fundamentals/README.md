@@ -135,17 +135,117 @@ _Lecture 47_
 
 _Lecture 48_
 
+Networks are classified by **geography**, meaning how large an area they cover.
+
+| Type    | Full name                 | Coverage                       | Example                                                                                 |
+| ------- | ------------------------- | ------------------------------ | --------------------------------------------------------------------------------------- |
+| **PAN** | Personal Area Network     | A few meters, very small range | Bluetooth, your phone's hotspot, your own personal network                              |
+| **LAN** | Local Area Network        | One home, office or building   | Devices connected together through cables or devices like a switch                      |
+| **CAN** | Campus Area Network       | A few acres, several buildings | An office campus or college campus with computers connected together                    |
+| **MAN** | Metropolitan Area Network | A city                         | A metro train computer network system                                                   |
+| **WAN** | Wide Area Network         | Countries and continents       | Your smartphone accessing a website hosted in a data center in Europe over the internet |
+
+From smallest to largest: **PAN → LAN → CAN → MAN → WAN**. The internet is the largest WAN.
+
+---
+
 ## 4. Devices
 
 _Lecture 48_
+
+### Switch
+
+- Connects all the devices in a network, such as computers, printers and servers, so they can **share resources**, for example in a small business network.
+- Works **inside one network** (LAN), using **MAC addresses** (layer 2).
+
+### Router
+
+- **Receives and sends data** across computer networks.
+- **Connects multiple networks together**, using **IP addresses** (layer 3).
+- Routers are sometimes confused with hubs, modems or switches. The difference is that a router joins _different_ networks, while a switch connects devices _within_ a network.
+
+| Device | Connects                   | Uses          | OSI layer |
+| ------ | -------------------------- | ------------- | --------- |
+| Switch | Devices within one network | MAC addresses | 2         |
+| Router | Multiple networks          | IP addresses  | 3         |
+
+---
 
 ## 5. Home Network
 
 _Lecture 48_
 
+You connect your computer, laptop or smartphone to your **Wi-Fi or wired router**. But a home "router" is **not just a router**. It's several devices in one box:
+
+- **Switch / access point:** lets all the devices in your home connect. This is why all the devices on your LAN can communicate with each other.
+- **Router:** handles the routing, plus **NAT** (Network Address Translation). NAT is the "magic" that lets all your devices share one connection to the internet.
+
+### How it's connected
+
+1. Your **Internet Service Provider (ISP)** runs a cable to your **modem**.
+2. The modem connects to your **router**, which brings the internet into your network.
+3. The **switch or access point** lets the computers in your home connect, and it connects to the router.
+
+### How traffic flows
+
+```
+Laptop → Switch / Access point → Router → Modem → ISP / Internet
+                                                        ↓
+Laptop ← Switch / Access point ← Router ← Modem ←  response
+```
+
+Traffic generated on your laptop goes to the switch, then the router, then the modem and out to the internet, and the response comes back the same way.
+
+---
+
 ## 6. IP Addresses
 
 _Lecture 48_
+
+Every device on a network has an **IP address**.
+
+### Subnets
+
+- A **subnet** (subnetwork) is a smaller network that is part of a larger network.
+- Every subnet has its own **IP addressing scheme** (its own range of addresses).
+
+### IPv4 address
+
+- An IPv4 address is a **32-bit binary number**.
+- It's usually written in **decimal**, but underneath it's binary.
+- It's split into **4 octets**. Each octet is 8 bits (4 × 8 = 32), with a value from 0 to 255.
+
+```
+   192   .   168   .   100   .    1
+1st octet  2nd octet  3rd octet  4th octet
+11000000 . 10101000 . 01100100 . 00000001   ← the same address in binary
+```
+
+### IPv4 range
+
+```
+0.0.0.0  →  255.255.255.255
+```
+
+### Public vs private IP addresses
+
+|                             | Public IP                                      | Private IP                             |
+| --------------------------- | ---------------------------------------------- | -------------------------------------- |
+| Used on                     | The **internet**                               | **Local networks** (home, office, lab) |
+| Assigned by                 | Internet service providers and cloud providers | You, when you design your own network  |
+| Reachable from the internet | Yes                                            | No, it needs NAT to reach the internet |
+
+### Private IP ranges
+
+| Class   | Range                             |
+| ------- | --------------------------------- |
+| Class A | `10.0.0.0` – `10.255.255.255`     |
+| Class B | `172.16.0.0` – `172.31.255.255`   |
+| Class C | `192.168.0.0` – `192.168.255.255` |
+
+Any address outside these ranges is a public address (apart from a few reserved ranges, such as `127.0.0.1` for localhost).
+
+> **My lab example:** my Vagrant VMs use private Class C addresses like `192.168.30.15`, and my home Wi-Fi uses `192.168.1.x`.
 
 ## 7. Protocols
 

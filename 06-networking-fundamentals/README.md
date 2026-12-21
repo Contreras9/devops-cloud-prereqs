@@ -16,7 +16,7 @@
 
 ## 1. Components of a Computer Network
 
-_Lecture 74_
+_Lecture 47_
 
 ### What is a computer network?
 
@@ -38,7 +38,7 @@ These are the components generally used to create a computer network.
 
 ## 2. OSI Model
 
-_Lecture 74_
+_Lecture 47_
 
 ### Overview
 
@@ -133,7 +133,7 @@ _Lecture 74_
 
 ## 3. Classification
 
-_Lecture 75_
+_Lecture 48_
 
 Networks are classified by **geography**, meaning how large an area they cover.
 
@@ -151,7 +151,7 @@ From smallest to largest: **PAN → LAN → CAN → MAN → WAN**. The internet 
 
 ## 4. Devices
 
-_Lecture 75_
+_Lecture 48_
 
 ### Switch
 
@@ -173,7 +173,7 @@ _Lecture 75_
 
 ## 5. Home Network
 
-_Lecture 75_
+_Lecture 48_
 
 You connect your computer, laptop or smartphone to your **Wi-Fi or wired router**. But a home "router" is **not just a router**. It's several devices in one box:
 
@@ -200,7 +200,7 @@ Traffic generated on your laptop goes to the switch, then the router, then the m
 
 ## 6. IP Addresses
 
-_Lecture 75_
+_Lecture 48_
 
 Every device on a network has an **IP address**.
 
@@ -250,6 +250,101 @@ Any address outside these ranges is a public address (apart from a few reserved 
 ## 7. Protocols
 
 _Lecture 49_
+
+### What is a protocol?
+
+In networking and communications, a **protocol** is the formal specification that defines the procedures to follow when **transmitting or receiving data**. Protocols define the **format, timing, sequence and error checking** used on the network.
+
+### TCP vs UDP (layer 4, Transport)
+
+The Transport layer has two main protocols, **TCP** and **UDP**. The protocols at layers 5, 6 and 7 are divided between these two: each one runs on top of either TCP or UDP.
+
+|             | TCP                                                | UDP                                      |
+| ----------- | -------------------------------------------------- | ---------------------------------------- |
+| Full name   | Transmission Control Protocol                      | User Datagram Protocol                   |
+| Reliability | **Reliable**: delivery is guaranteed               | **Unreliable**: no delivery guarantee    |
+| Connection  | Performs a **3-way handshake** before sending data | No handshake, just sends                 |
+| Ordering    | Data arrives in the correct sequence               | No proper sequencing of data units       |
+| Speed       | Slower                                             | **Much faster**                          |
+| Used when   | Data must arrive complete and correct              | Speed matters more than perfect delivery |
+| Examples    | HTTP, HTTPS, FTP, SSH, SMTP                        | DNS, DHCP, TFTP                          |
+
+Most applications use TCP for reliable, guaranteed transmission.
+
+**The TCP 3-way handshake:**
+
+```
+Client  ── SYN ──────▶  Server     "I want to connect"
+Client  ◀── SYN-ACK ──  Server     "OK, I'm ready"
+Client  ── ACK ──────▶  Server     "Connected" (data can now flow)
+```
+
+> **Note:** The course lists **ARP and RARP** with UDP. They aren't carried over UDP. They work at a lower level, translating between IP and MAC addresses, so I've listed them under the Internet layer below instead.
+
+### Common protocols and port numbers
+
+| Protocol | Service                             | Transport | Port(s)  |
+| -------- | ----------------------------------- | --------- | -------- |
+| FTP      | File Transfer Protocol              | TCP       | 20, 21   |
+| SSH      | Secure Shell (terminal)             | TCP       | 22       |
+| Telnet   | Telnet terminal (unencrypted)       | TCP       | 23       |
+| SMTP     | Simple Mail Transfer Protocol       | TCP       | 25       |
+| DNS      | Domain Name System                  | UDP / TCP | 53       |
+| DHCP     | Dynamic Host Configuration Protocol | UDP       | 67, 68   |
+| HTTP     | Web                                 | TCP       | 80       |
+| POP      | Post Office Protocol (POP2 / POP3)  | TCP       | 109, 110 |
+| SNMP     | Simple Network Management Protocol  | UDP / TCP | 161, 162 |
+| HTTPS    | Secure Web (SSL/TLS)                | TCP       | 443      |
+| AFP      | Apple Filing Protocol               | TCP       | 548      |
+
+- **DNS** mostly uses UDP 53. It uses TCP 53 for large responses and for copying zone data between DNS servers.
+- **SNMP** mostly uses UDP.
+- **SSH replaced Telnet**, because Telnet sends everything, including passwords, in plain text.
+
+> **Note:** The course table lists AFP as "447, 548". AFP's port is **548**. The other number in tables like this is usually 427, which belongs to a related Apple discovery service.
+
+### Ports I've used in my labs
+
+| Port | Service               | Where I used it                               |
+| ---- | --------------------- | --------------------------------------------- |
+| 22   | SSH                   | `vagrant ssh`, `ssh devops@web02`, SSH tunnel |
+| 80   | HTTP (Apache `httpd`) | Websites deployed by `websetup.sh`            |
+| 3306 | MySQL / MariaDB       | WordPress database on `db1`                   |
+| 8080 | Tomcat / Spring Boot  | Default port for my microservices             |
+
+### OSI model vs TCP/IP model
+
+The TCP/IP model is the one the internet actually uses. It groups the 7 OSI layers into 4.
+
+| OSI model                                       | TCP/IP model          | Protocols                                            |
+| ----------------------------------------------- | --------------------- | ---------------------------------------------------- |
+| 7. Application<br>6. Presentation<br>5. Session | **Application**       | HTTP, HTTPS, FTP, TFTP, SMTP, Telnet, SSH, DNS, DHCP |
+| 4. Transport                                    | **Transport**         | TCP, UDP                                             |
+| 3. Network                                      | **Internet**          | IP, ICMP, ARP, RARP                                  |
+| 2. Data Link<br>1. Physical                     | **Network Interface** | Ethernet, Wi-Fi                                      |
+
+- **ICMP** is used by `ping`.
+- **ARP** finds the MAC address that belongs to an IP address. **RARP** does the reverse.
+
+### How IP addresses and port numbers work together
+
+- The **IP address** finds the **machine**.
+- The **port number** finds the **service (application) on that machine**.
+
+**Example:** a Tomcat server running a web application needs to store data in a MySQL database server.
+
+```
+Tomcat server  ──▶  MySQL server IP : 3306
+                    (which machine)  (which service)
+```
+
+Tomcat sends the traffic to the **destination IP address** of the MySQL server and the **port number** of the service, **3306** (MySQL's default port). That guarantees it reaches the right server and the right service on it.
+
+**Key takeaway:** when two computers or virtual machines need to connect to each other, you should know:
+
+1. Which **IP addresses** they're using
+2. Which **port number** they're communicating on
+3. Which **protocol** they're using (TCP or UDP, and the application protocol)
 
 ## 8. DNS & DHCP
 

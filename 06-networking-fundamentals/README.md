@@ -247,6 +247,8 @@ Any address outside these ranges is a public address (apart from a few reserved 
 
 > **My lab example:** my Vagrant VMs use private Class C addresses like `192.168.30.15`, and my home Wi-Fi uses `192.168.1.x`.
 
+---
+
 ## 7. Protocols
 
 _Lecture 49_
@@ -346,10 +348,347 @@ Tomcat sends the traffic to the **destination IP address** of the MySQL server a
 2. Which **port number** they're communicating on
 3. Which **protocol** they're using (TCP or UDP, and the application protocol)
 
+### Analogy: the food court
+
+- The **food court** is the **IP address**: the place you go to.
+- Each **stall** is a **port**, serving one cuisine (one service).
+- One food court has many stalls, just as one computer (one IP) can run many services, each on its own port:
+
+| Stall (port) | Serves (service) |
+| ------------ | ---------------- |
+| 22           | SSH              |
+| 25           | SMTP             |
+| 80           | HTTP             |
+| 443          | HTTPS            |
+
+### Why ports matter in DevOps
+
+- Knowing the default ports is essential when setting up **firewalls**, such as **AWS Security Groups** or **Azure NSGs** (Network Security Groups), and firewall rules at the operating system level.
+- Memorize the common ports, since they come up throughout the course.
+
+### Course project preview: vProfile
+
+The course builds a **Java-based multi-service project called vProfile**. Each service runs on its own VM, locally and later in the cloud:
+
+| Service   | Role                       | Default port |
+| --------- | -------------------------- | ------------ |
+| Nginx     | Web server / load balancer | 80           |
+| Tomcat    | Java application server    | 8080         |
+| RabbitMQ  | Message queue              | 5672         |
+| Memcached | Cache                      | 11211        |
+| MySQL     | Database                   | 3306         |
+
+When you work on a project like this, you need to know **which service runs on which server, its IP address, and its port**. When you connect them all together, you'll have to configure firewalls and other settings to allow that traffic.
+
+---
+
 ## 8. DNS & DHCP
 
 _Lecture 49_
 
+### From the lecture
+
+- **DNS and DHCP both run over UDP** because they need to be **fast**:
+  - **DNS:** when you enter a name, it has to be translated into an IP address very quickly.
+  - **DHCP:** when a client asks for an IP address over the network, the answer should come back fast.
+- Here speed matters more than the reliability TCP adds.
+- **DNS uses port 53** on both UDP and TCP.
+
+### DNS (Domain Name System)
+
+- DNS **translates domain names into IP addresses**, like a phone book for the internet.
+- Computers connect using IP addresses, but people remember names. You type `google.com`, and DNS finds its IP address so your computer can connect.
+- Uses **port 53**, mostly over **UDP** (TCP for large responses and transfers between DNS servers).
+
+**How a lookup works:**
+
+```
+You type google.com
+   ↓
+1. Your computer checks its own cache and /etc/hosts
+   ↓ (not found)
+2. It asks a DNS resolver (usually your router or ISP, e.g. 8.8.8.8 for Google DNS)
+   ↓
+3. The resolver finds the answer and returns the IP, e.g. 142.250.190.14
+   ↓
+4. Your computer connects to that IP
+```
+
+**Common DNS record types:**
+
+| Record | What it maps                | Example                          |
+| ------ | --------------------------- | -------------------------------- |
+| A      | Name → IPv4 address         | `google.com → 142.250.190.14`    |
+| AAAA   | Name → IPv6 address         | `google.com → 2607:f8b0:...`     |
+| CNAME  | Name → another name (alias) | `www.example.com → example.com`  |
+| MX     | Domain → mail server        | `example.com → mail.example.com` |
+
+**On Linux:**
+
+- `/etc/resolv.conf` lists the DNS servers the machine uses.
+- `/etc/hosts` is a local name → IP list, checked **before** DNS. That's why adding `192.168.40.12 db1` there lets you `ping db1` (see section 9).
+
+### DHCP (Dynamic Host Configuration Protocol)
+
+- DHCP **automatically gives devices an IP address** (and other network settings) when they join a network, so you don't have to set them by hand.
+- Your home router runs a DHCP server. That's how your laptop and phone get a `192.168.1.x` address when they connect to Wi-Fi.
+- Uses **UDP ports 67 (server) and 68 (client)**.
+
+**What DHCP hands out:**
+
+1. An **IP address**
+2. The **subnet mask**
+3. The **default gateway** (the router)
+4. The **DNS servers**
+
+**How it works (DORA):**
+
+```
+Device ── Discover ──▶  "Is there a DHCP server?"
+Device ◀── Offer ─────  "You can have 192.168.1.12"
+Device ── Request ───▶  "I'll take 192.168.1.12"
+Device ◀── Ack ───────  "It's yours for 24 hours" (the lease)
+```
+
+The address is **leased** for a set time and renewed automatically.
+
+**DHCP vs static IP:**
+
+|            | DHCP (dynamic)                 | Static                                         |
+| ---------- | ------------------------------ | ---------------------------------------------- |
+| Set by     | The DHCP server, automatically | You, manually                                  |
+| Can change | Yes, when the lease renews     | No                                             |
+| Good for   | Laptops, phones                | Servers, databases, anything others connect to |
+
+> **My lab example:** in my Vagrantfiles, `private_network, ip: "192.168.30.15"` is a **static** IP, so the address never changes. The `public_network` (bridged) adapter got its `192.168.1.x` address from my home router's **DHCP**.
+
+---
+
 ## 9. Network Commands
 
 _Lecture 50_
+
+### Quick reference
+
+| Command                                     | What it does                                          |
+| ------------------------------------------- | ----------------------------------------------------- |
+| `ifconfig` / `ip addr show`                 | Show network interfaces and their IP addresses        |
+| `ping <host>`                               | Check if a machine is reachable                       |
+| `/etc/hosts`                                | Map names to IP addresses locally                     |
+| `traceroute <host>` (Windows: `tracert`)    | Show every hop between you and a target               |
+| `mtr <host>`                                | Live, continuously updating traceroute                |
+| `netstat -antp`                             | Show TCP connections and listening ports              |
+| `ss -tunlp`                                 | Show listening ports (modern replacement for netstat) |
+| `ps -ef \| grep <name>`                     | Find a running process and its PID                    |
+| `nmap <host>`                               | Scan a machine for open ports                         |
+| `dig <domain>`                              | Test DNS resolution (detailed)                        |
+| `nslookup <domain>`                         | Test DNS resolution (older, simpler)                  |
+| `route -n` / `ip route`                     | Show the routing table and default gateway            |
+| `arp` / `ip neigh`                          | Show the ARP table (IP → MAC)                         |
+| `telnet <ip> <port>` / `nc -zv <ip> <port>` | Check if a specific port is open on a target          |
+
+### Installing the tools
+
+Many of these aren't installed by default on minimal VMs:
+
+| Tool                                  | CentOS Stream 9               | Ubuntu                        |
+| ------------------------------------- | ----------------------------- | ----------------------------- |
+| `ifconfig`, `netstat`, `route`, `arp` | `sudo dnf install net-tools`  | `sudo apt install net-tools`  |
+| `dig`, `nslookup`                     | `sudo dnf install bind-utils` | `sudo apt install dnsutils`   |
+| `traceroute`                          | `sudo dnf install traceroute` | `sudo apt install traceroute` |
+| `mtr`                                 | `sudo dnf install mtr`        | `sudo apt install mtr`        |
+| `nmap`                                | `sudo dnf install nmap`       | `sudo apt install nmap`       |
+| `telnet`                              | `sudo dnf install telnet`     | `sudo apt install telnet`     |
+
+`ip`, `ss` and `ping` are built in on both.
+
+---
+
+### 1. Check your IP address: `ifconfig` / `ip addr show`
+
+```
+ifconfig
+ip addr show     # short form: ip a
+```
+
+- Lists every network interface (`enp18s0`, `eth0`, `lo`...) with its IP (`inet`), netmask and MAC address (`ether`).
+- `ip` is the modern command and is always installed. `ifconfig` needs `net-tools`.
+- `lo` is the loopback interface (`127.0.0.1`), the machine talking to itself.
+
+### 2. Check connectivity: `ping`
+
+```
+ping 192.168.40.12
+ping -c 4 192.168.40.12     # send only 4 packets, then stop
+```
+
+- Sends ICMP packets and waits for replies. A reply means the machine is reachable on the network.
+- `time=` in the output is the round-trip delay in milliseconds.
+- Without `-c`, Linux keeps pinging forever. Press **Ctrl+C** to stop.
+- No reply doesn't always mean the machine is down. A firewall may be blocking ICMP.
+
+### 3. Name a machine: `/etc/hosts`
+
+```
+sudo vi /etc/hosts
+```
+
+Add a line with the IP and a name:
+
+```
+192.168.40.12   db1
+```
+
+Now you can use the name instead of the IP:
+
+```
+ping db1
+ssh vagrant@db1
+```
+
+- `/etc/hosts` is checked **before DNS**, so it works without a DNS server. Handy for lab VMs.
+- It only applies to the machine where you edit it. Add the entry on each machine that needs to reach `db1`.
+
+### 4. Trace the route: `traceroute` / `tracert`
+
+```
+traceroute google.com     # Linux / Mac
+tracert google.com        # Windows
+```
+
+- Shows every **hop** (router) between your computer and the target, and how long each hop takes.
+- Use it to find **where** latency or a failure happens on the path.
+- `* * *` on a hop means that router didn't reply. That's common and not always a problem.
+
+### 5. Live trace: `mtr`
+
+```
+mtr google.com
+```
+
+- Like traceroute, but it **keeps running and updates live**, showing packet loss (`Loss%`) and latency for each hop.
+- Better than traceroute for spotting a hop that drops packets now and then. Press **q** to quit.
+
+### 6. See open ports: `netstat -antp`
+
+```
+sudo netstat -antp
+```
+
+- Shows all **TCP** connections and **listening ports** on the current machine.
+- The flags:
+  - `-a` all connections (listening and established)
+  - `-n` show numbers (IPs and ports) instead of names
+  - `-t` TCP only
+  - `-p` show the **PID and program** using each port (needs `sudo` for other users' processes)
+- `LISTEN` in the State column means a service is waiting for connections on that port.
+
+### 7. Find a process and its port: `ps -ef | grep` + `netstat | grep`
+
+```
+ps -ef | grep sshd
+```
+
+- `ps -ef` lists every running process. `grep sshd` keeps only the SSH server lines.
+- The **2nd column is the PID** (process ID).
+
+Then search netstat for that PID to see which port the process uses:
+
+```
+sudo netstat -antp | grep 904
+```
+
+- Here `904` was the **PID of sshd** from the `ps` output. Your number will differ.
+- The result shows sshd listening on port **22**.
+- This is how you answer "which port is this service on?" or "what's using this port?"
+
+### 8. See open ports (modern): `ss -tunlp`
+
+```
+sudo ss -tunlp
+```
+
+- The modern replacement for netstat, always installed and faster.
+- The flags:
+  - `-t` TCP
+  - `-u` UDP
+  - `-n` numbers instead of names
+  - `-l` **listening** ports only
+  - `-p` show the process using each port
+- Quick check for one port: `sudo ss -tunlp | grep :80`
+
+### 9. Scan for open ports: `nmap`
+
+```
+nmap localhost
+nmap web01
+nmap 192.168.30.16
+```
+
+- Scans a machine and lists its **open ports and the services** on them (for example `22/tcp open ssh`, `80/tcp open http`).
+- `netstat` and `ss` show ports on the machine **you're on**. `nmap` checks another machine **from the outside**, as the network sees it, so it also shows what a firewall lets through.
+- Only scan machines you own or have permission to scan.
+
+### 10. Test DNS: `dig` / `nslookup`
+
+```
+dig google.com
+nslookup google.com
+```
+
+- Both check that **DNS resolution** is working from your computer, meaning names turn into IPs.
+- In `dig` output, look at the **ANSWER SECTION** for the IP address(es).
+- `dig +short google.com` prints just the IP.
+- `nslookup` is the older, simpler tool. `dig` gives more detail.
+- If `ping google.com` fails but `ping 8.8.8.8` works, the network is fine and **DNS** is the problem.
+
+### 11. See the gateway: `route -n` / `ip route`
+
+```
+route -n
+ip route
+```
+
+- Shows the **routing table**: which path traffic takes to reach each network.
+- The line with destination `0.0.0.0` (or `default` in `ip route`) is the **default gateway**, the router that traffic goes to when it's headed outside the local network.
+
+### 12. See the ARP table: `arp` / `ip neigh`
+
+```
+arp -n
+ip neigh
+```
+
+- Shows the kernel's **ARP table**: the IP addresses on your local network and their **MAC addresses**.
+- Also used to view or add entries in that table.
+- Ties back to section 7: ARP maps IP addresses (layer 3) to MAC addresses (layer 2).
+
+### 13. Test a specific port: `telnet` / `nc`
+
+```
+telnet 192.168.40.12 3306
+nc -zv 192.168.40.12 3306
+```
+
+- Checks whether a **particular port is open** on the target machine.
+- `telnet`: `Connected to ...` means the port is open, and `Connection refused` means nothing is listening there. Press **Ctrl+]**, then type `quit` to exit.
+- `nc -zv` (netcat) does the same and exits on its own. `-z` only checks, without sending data, and `-v` prints the result.
+- `ping` only tells you the machine is up. These tell you whether the **service** is reachable.
+
+---
+
+### Troubleshooting order
+
+When a connection fails, work up the layers:
+
+| Step | Check                                   | Command                           |
+| ---- | --------------------------------------- | --------------------------------- |
+| 1    | Do I have an IP?                        | `ip a`                            |
+| 2    | Can I reach my gateway?                 | `ip route`, then `ping <gateway>` |
+| 3    | Can I reach the target machine?         | `ping <ip>`                       |
+| 4    | Does the name resolve?                  | `dig <name>`, check `/etc/hosts`  |
+| 5    | Is the service listening on the target? | `ss -tunlp` (on the target)       |
+| 6    | Is the port reachable from here?        | `nc -zv <ip> <port>`, `nmap <ip>` |
+| 7    | Where does it slow down or fail?        | `traceroute`, `mtr`               |
+
+> **My lab example:** when my browser couldn't reach `192.168.30.15`, `ping` worked (step 3) and `curl -I` returned 200 (the service was fine), which showed the problem was on my Mac, not the VM or network.

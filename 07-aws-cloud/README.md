@@ -126,3 +126,88 @@ Region (us-east-1)
 > **My choice:** I use `us-east-1`. There's no AWS region in Texas, and `us-east-1` gets new services first and matches the course.
 
 ---
+
+## 4. EC2
+
+_Lecture 54_
+
+### What is EC2?
+
+- **EC2** stands for **Elastic Compute Cloud**.
+- EC2 provides a web service API for **provisioning, managing and deprovisioning virtual machines** in the cloud. These virtual machines are called **EC2 instances**.
+- "Elastic" means you can scale up or down as needed.
+
+### Key components
+
+| Component                      | What it is                                                                                                                                                               |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **AMI** (Amazon Machine Image) | Provides the information required to launch an instance: the OS and software template (for example Amazon Linux, Ubuntu, CentOS).                                        |
+| **Instance type**              | Determines the **hardware** used for your instance: CPU, memory, network (for example `t2.micro` = 1 vCPU, 1 GB RAM).                                                    |
+| **EBS** (Elastic Block Store)  | The instance's **virtual hard disk**. Flexible, cost-effective, easy-to-use storage for your instance.                                                                   |
+| **Tags**                       | Simple labels made of a **key** and an optional **value** (for example `Name = web01`, `Project = vprofile`). Make it easier to manage, search for and filter resources. |
+| **Security Group**             | A **virtual firewall** that controls traffic for one or more instances.                                                                                                  |
+| **Key pair**                   | Used to log in securely. EC2 uses **public-key cryptography** to encrypt and decrypt login information.                                                                  |
+
+### Key pairs
+
+- AWS keeps the **public key** on the instance. You download and keep the **private key** (a `.pem` file).
+- You can download the private key **only once**, when you create it. Store it safely.
+- Before using it on Mac or Linux, restrict its permissions, or SSH will refuse it:
+
+```
+chmod 400 my-key.pem
+ssh -i my-key.pem ec2-user@<public-ip>
+```
+
+- The username depends on the AMI: `ec2-user` (Amazon Linux), `ubuntu` (Ubuntu), `centos` (CentOS).
+
+### Security groups
+
+- A security group acts as a **virtual firewall** that controls the traffic for one or more instances.
+- You add **rules** to each security group to **allow** traffic to or from its instances. Rules only allow, there are no deny rules.
+- Security groups are **stateful**: if traffic is allowed in, the response is automatically allowed back out, and vice versa.
+
+**Two types of rules:**
+
+| Rule         | Direction                                         | Default                             |
+| ------------ | ------------------------------------------------- | ----------------------------------- |
+| **Inbound**  | Traffic coming **from outside into** the instance | Nothing allowed until you add rules |
+| **Outbound** | Traffic going **from the instance to** outside    | All traffic allowed                 |
+
+**Common inbound rules:**
+
+| Type  | Port | Source                 | Why                                            |
+| ----- | ---- | ---------------------- | ---------------------------------------------- |
+| SSH   | 22   | My IP                  | Log in to the instance (only from your own IP) |
+| HTTP  | 80   | Anywhere (`0.0.0.0/0`) | Public website                                 |
+| HTTPS | 443  | Anywhere (`0.0.0.0/0`) | Secure website                                 |
+
+- Never open SSH (22) to `0.0.0.0/0` (the whole internet). Use **My IP**.
+- This is where the ports from the networking section come in.
+
+### Best practice: create in this order
+
+1. **Key pair**
+2. **Security group**
+3. **Launch the instance**, selecting the key pair and security group you created
+
+Creating them first lets you reuse them and keeps their names meaningful, instead of auto-generated ones like `launch-wizard-1`.
+
+### Launching an EC2 instance
+
+```
+Choose an AMI → Choose instance type → Configure instance → Add storage
+→ Add tags → Configure security group → Review → Launch
+```
+
+> **Note:** The current EC2 console shows all these steps on **one "Launch instance" page** instead of separate screens, but the settings are the same.
+
+### Instance states
+
+| State      | Meaning                          | Billed for compute?           |
+| ---------- | -------------------------------- | ----------------------------- |
+| Running    | Instance is on                   | Yes                           |
+| Stopped    | Instance is off, disk (EBS) kept | No (EBS storage still billed) |
+| Terminated | Instance deleted                 | No                            |
+
+- **Stop** to pause and keep your data. **Terminate** to delete everything permanently.

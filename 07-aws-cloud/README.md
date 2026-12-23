@@ -6,6 +6,7 @@
 2. [AWS Prerequisites](#2-aws-prerequisites)
 3. [AWS Introduction](#3-aws-introduction)
 4. [EC2](#4-ec2)
+5. [EC2 Demo](#5-ec2-demo)
 
 ---
 
@@ -32,6 +33,8 @@ _Lecture 51_
 | **IaaS** (Infrastructure as a Service) | OS, apps, data | Hardware, network, virtualization       | EC2                    |
 | **PaaS** (Platform as a Service)       | Apps, data     | Everything underneath, including the OS | Elastic Beanstalk, RDS |
 | **SaaS** (Software as a Service)       | Just use it    | Everything                              | Gmail, Zoom            |
+
+> **Note:** I didn't take notes for this lecture. This section is a general summary, so check it against the lecture.
 
 ---
 
@@ -211,3 +214,119 @@ Choose an AMI → Choose instance type → Configure instance → Add storage
 | Terminated | Instance deleted                 | No                            |
 
 - **Stop** to pause and keep your data. **Terminate** to delete everything permanently.
+
+---
+
+## 5. EC2 Demo
+
+_Lecture 55_
+
+### Order of steps
+
+```
+1. EC2 → Key pairs → Create key pair
+2. EC2 → Security Groups → Create security group
+3. EC2 → Instances → Launch instances
+```
+
+Create the key pair and security group **first**, then pick them when launching (see section 4, best practice).
+
+### 1. Create a key pair
+
+```
+EC2 → Network & Security → Key pairs → Create key pair
+```
+
+| Setting            | Choose                                                                |
+| ------------------ | --------------------------------------------------------------------- |
+| Name               | Something meaningful, e.g. `healthapp-dev-nvirg` (project-env-region) |
+| Key pair type      | RSA                                                                   |
+| Private key format | **.pem** (Mac/Linux, OpenSSH). `.ppk` is only for PuTTY on Windows.   |
+
+- The `.pem` file downloads **once**. Move it somewhere safe right away and lock it down:
+
+```
+mv ~/Downloads/healthapp-dev-nvirg.pem ~/.ssh/
+chmod 400 ~/.ssh/healthapp-dev-nvirg.pem
+```
+
+### 2. Create a security group
+
+```
+EC2 → Network & Security → Security Groups → Create security group
+```
+
+| Setting | Value                   |
+| ------- | ----------------------- |
+| Name    | e.g. `healthapp-web-sg` |
+| VPC     | Default VPC             |
+
+**Inbound rules:**
+
+| Type | Port | Source                      | Why                     |
+| ---- | ---- | --------------------------- | ----------------------- |
+| SSH  | 22   | **My IP**                   | Log in from my Mac only |
+| HTTP | 80   | Anywhere-IPv4 (`0.0.0.0/0`) | View the website        |
+
+Outbound: leave the default (all traffic allowed).
+
+### 3. Launch the instance
+
+```
+EC2 → Instances → Launch instances
+```
+
+| Setting                | Choose                                                                                                         |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Name and tags          | e.g. `Name = healthapp-web01`, `Project = healthapp`                                                           |
+| AMI                    | **CentOS Stream 9 (x86_64)** by Amazon Web Services (Marketplace), or Amazon Linux 2023                        |
+| Architecture           | **64-bit (x86)**                                                                                               |
+| Instance type          | `t2.micro` or `t3.micro` (Free Tier)                                                                           |
+| Key pair               | The one from step 1                                                                                            |
+| Network settings       | **Select existing security group** → the one from step 2                                                       |
+| Storage                | Default 10 GiB gp3 is fine. **Delete on termination = Yes** (Configure storage → Advanced → expand the volume) |
+| Termination protection | Leave **Disabled** for labs (Advanced details)                                                                 |
+| User data (optional)   | A script that runs on first boot, e.g. to install `httpd` (Advanced details)                                   |
+
+> **Course vs my setup:** the course uses **CentOS 7**, which reached end of life in June 2024 (no updates, repos offline). I use **CentOS Stream 9**, the same commands as my Vagrant VMs. Check that the Marketplace listing's software charge is **$0.00/hr**.
+
+### 4. Connect with SSH (Mac)
+
+```
+ssh -i ~/.ssh/healthapp-dev-nvirg.pem ec2-user@<public-ip>
+```
+
+- Username is **`ec2-user`** for CentOS Stream 9 and Amazon Linux (the course's CentOS 7 used `centos`).
+- Get the **Public IPv4 address** from the instance's Details tab. It **changes every time you stop and start** the instance.
+- First connection asks `Are you sure you want to continue connecting?` → type `yes`.
+- Mac has SSH built in, so no PuTTY needed.
+
+Open in the browser: **`http://<public-ip>`**, with **http**, not https. Apache serves port 80 only; `https://` uses port 443, which needs a certificate and isn't set up.
+
+### 5. Clean up after the lab
+
+1. **Terminate** the instance: Instance state → Terminate.
+2. Check **EC2 → Elastic Block Store → Volumes** for volumes marked **available** and delete them.
+3. Unused security groups and key pairs cost nothing, but delete them if you won't reuse them.
+
+### Troubleshooting (issues I hit)
+
+| Error                                                                    | Cause                                                         | Fix                                                                                       |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `Identity file ... not accessible: No such file or directory`            | Wrong path to the `.pem`, so SSH connected with no key        | Use the full path, e.g. `~/.ssh/key.pem`. Find it with `find ~ -name "*.pem" 2>/dev/null` |
+| `UNPROTECTED PRIVATE KEY FILE! Permissions 0644 ... too open`            | Key readable by others, so SSH ignores it                     | `chmod 400 key.pem`                                                                       |
+| `Permission denied (publickey, ...)`                                     | Wrong username, wrong key, or the key was ignored (see above) | Use `ec2-user`, check the key pair name on the instance's Details tab                     |
+| `Connection timed out`                                                   | Security group doesn't allow port 22 from my IP               | Inbound rule: SSH, 22, **My IP** (re-select if my IP changed)                             |
+| Browser can't open the site                                              | Used `https://`, or no HTTP rule, or httpd not running        | Use `http://`, add HTTP 80 rule, check `systemctl status httpd`                           |
+| `WARNING: connection is not using a post-quantum key exchange algorithm` | Server's SSH is older than my Mac's                           | Harmless, ignore                                                                          |
+
+**Lost the key?** A key pair can't be changed on an existing instance. For a lab, terminate it and launch a new instance with a new key pair.
+
+### Why `chmod 400`
+
+| Value                  | Owner        | Group | Others | `ls -l`      |
+| ---------------------- | ------------ | ----- | ------ | ------------ |
+| 644 (download default) | read + write | read  | read   | `-rw-r--r--` |
+| 400 (required)         | read         | none  | none   | `-r--------` |
+
+The `.pem` is the **private key**: whoever has it can log in. SSH refuses keys that other users could read. (Read = 4, write = 2, execute = 1, added up per group.)

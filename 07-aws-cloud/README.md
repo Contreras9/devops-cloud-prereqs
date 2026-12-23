@@ -99,3 +99,30 @@ Billing and Cost Management → Home → scroll to the bottom → Charges by ser
 - Check **all regions** for leftover resources. Resources only show in the region where you created them.
 
 ---
+
+## 3. AWS Introduction
+
+_Lecture 53_
+
+### AWS global infrastructure
+
+| Term                                        | What it is                                                                                                                                                                   |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Region**                                  | A geographic area where AWS has a presence, in many countries. Each region is independent, for example `us-east-1` (N. Virginia).                                            |
+| **Availability Zone (AZ)**                  | One or more separate **data centers** inside a region. Each region has multiple AZs, for example `us-east-1a`, `us-east-1b`.                                                 |
+| **Local Zone**                              | AWS data centers that place compute, storage, database and other services **closer to large population** centers, where there's no full region. Example: Dallas and Houston. |
+| **Point of Presence (PoP) / Edge location** | Locations that **cache** content close to users. Used by AWS's **CDN** (content delivery network), **CloudFront**.                                                           |
+
+```
+Region (us-east-1)
+├── Availability Zone us-east-1a  →  1+ data centers
+├── Availability Zone us-east-1b  →  1+ data centers
+└── Availability Zone us-east-1c  →  1+ data centers
+```
+
+- AZs are isolated from each other (separate power and networking), so running across **multiple AZs** keeps an app up if one data center fails.
+- Most resources, like EC2 instances, belong to **one region and one AZ**.
+
+> **My choice:** I use `us-east-1`. There's no AWS region in Texas, and `us-east-1` gets new services first and matches the course.
+
+---

@@ -7,6 +7,7 @@
 3. [AWS Introduction](#3-aws-introduction)
 4. [EC2](#4-ec2)
 5. [EC2 Demo](#5-ec2-demo)
+6. [EBS](#6-ebs)
 
 ---
 
@@ -299,11 +300,25 @@ ssh -i ~/.ssh/healthapp-dev-nvirg.pem ec2-user@<public-ip>
 - Username is **`ec2-user`** for CentOS Stream 9 and Amazon Linux (the course's CentOS 7 used `centos`).
 - Get the **Public IPv4 address** from the instance's Details tab. It **changes every time you stop and start** the instance.
 - First connection asks `Are you sure you want to continue connecting?` → type `yes`.
-- Mac has SSH built in, so no PuTTY needed.
+- Mac has SSH built in, so no PuTTY needed (the course uses PuTTY on Windows).
+
+Then update the system:
+
+```
+sudo dnf update -y
+```
+
+### 5. Install a web server and test
+
+```
+sudo dnf install httpd -y
+sudo systemctl enable --now httpd
+curl -I localhost
+```
 
 Open in the browser: **`http://<public-ip>`**, with **http**, not https. Apache serves port 80 only; `https://` uses port 443, which needs a certificate and isn't set up.
 
-### 5. Clean up after the lab
+### 6. Clean up after the lab
 
 1. **Terminate** the instance: Instance state → Terminate.
 2. Check **EC2 → Elastic Block Store → Volumes** for volumes marked **available** and delete them.
@@ -330,3 +345,237 @@ Open in the browser: **`http://<public-ip>`**, with **http**, not https. Apache 
 | 400 (required)         | read         | none  | none   | `-r--------` |
 
 The `.pem` is the **private key**: whoever has it can log in. SSH refuses keys that other users could read. (Read = 4, write = 2, execute = 1, added up per group.)
+
+---
+
+## 6. EBS
+
+_Lecture 56_
+
+### What is EBS?
+
+- **EBS** stands for **Elastic Block Store**: **block-based storage**, the virtual hard disk for EC2.
+- Used to run the EC2 **operating system** (the root volume) and to store data: databases, files, etc.
+- Each volume is placed in a **specific Availability Zone** and **automatically replicated within that AZ** to protect against hardware failure.
+- A volume can only attach to an instance **in the same AZ**.
+- A **snapshot** is a **backup of a volume**. Snapshots are stored in S3, are incremental (only changes since the last snapshot are saved), and can be used to create new volumes, even in another AZ or region.
+
+### EBS volume types
+
+| Type                         | API name     | Disk | Best for                                             |
+| ---------------------------- | ------------ | ---- | ---------------------------------------------------- |
+| **General Purpose SSD**      | `gp3`, `gp2` | SSD  | **Most workloads** (default; root volumes, dev/test) |
+| **Provisioned IOPS SSD**     | `io2`, `io1` | SSD  | **Large databases**, high-performance I/O            |
+| **Throughput Optimized HDD** | `st1`        | HDD  | **Big data & data warehouses**, log processing       |
+| **Cold HDD**                 | `sc1`        | HDD  | **File servers**, rarely accessed data (cheapest)    |
+| **Magnetic**                 | `standard`   | HDD  | **Backups & archives** (previous generation)         |
+
+- **IOPS** = input/output operations per second, i.e. how many reads/writes the disk can handle.
+- Use `gp3` unless you have a specific reason. It's cheaper than `gp2` with the same or better performance.
+- HDD types (`st1`, `sc1`) can't be used as a root (boot) volume.
+
+### Useful commands
+
+| Command    | What it does                                           |
+| ---------- | ------------------------------------------------------ |
+| `fdisk -l` | List all attached disks and their partitions           |
+| `lsblk`    | Show disks and partitions as a tree, with mount points |
+| `lsblk -f` | Same, plus filesystem type and UUID                    |
+| `df -h`    | Show **mounted** filesystems and their size and usage  |
+| `blkid`    | Show the UUID and filesystem type of each partition    |
+
+`fdisk -l` / `lsblk` show every disk, mounted or not. `df -h` shows only what's mounted.
+
+---
+
+### Lab: add a new disk to an instance
+
+#### 1. Create and attach the volume (console)
+
+```
+EC2 → Elastic Block Store → Volumes → Create volume
+```
+
+- **Availability Zone must match the instance's AZ** (check the instance's Details tab, e.g. `us-east-1a`).
+- Type `gp3`, size e.g. 5 GiB, add a `Name` tag.
+
+```
+Select the volume → Actions → Attach volume → select the instance → Attach
+```
+
+The volume's state changes from **available** to **in-use**.
+
+#### 2. Find the new disk (instance)
+
+```
+lsblk
+fdisk -l
+```
+
+- The root disk is `xvda` (or `nvme0n1`) and holds `/`, `/boot`, `/boot/efi`. **Don't touch it.**
+- The new disk is usually `xvdf` (or `nvme1n1` on newer instance types, even if you chose `/dev/sdf` when attaching), with no partitions or mount points.
+
+> ⚠️ **Always confirm the device name before partitioning or formatting.** Running `fdisk` or `mkfs` on the root disk (`xvda`) wipes the OS.
+
+#### 3. Partition the disk
+
+```
+fdisk /dev/xvdf
+```
+
+Inside fdisk:
+
+| Key      | Meaning                                                                              |
+| -------- | ------------------------------------------------------------------------------------ |
+| `n`      | New partition                                                                        |
+| `p`      | **Primary** partition (when asked for the partition type)                            |
+| Enter ×3 | Accept the defaults: partition number 1, first and last sector (uses the whole disk) |
+| `p`      | Print the partition table to check it (at the main prompt)                           |
+| `w`      | **Write** the changes and quit                                                       |
+
+This creates the partition `/dev/xvdf1`.
+
+#### 4. Format the partition
+
+```
+mkfs.ext4 /dev/xvdf1
+```
+
+Creates an **ext4** filesystem on the partition so it can store files.
+
+#### 5. Mount it (temporary)
+
+```
+mkdir -p /opt/images
+mount /dev/xvdf1 /opt/images
+df -h
+```
+
+- The mount point folder must exist first (`mkdir -p`).
+- `df -h` should show `/dev/xvdf1` **Mounted on** `/opt/images`.
+- This mount is **temporary**. It's gone after a reboot.
+
+To unmount:
+
+```
+umount /opt/images
+```
+
+The command is `umount` (no "n").
+
+#### 6. Mount it permanently (`/etc/fstab`)
+
+```
+vi /etc/fstab
+```
+
+Add a line with **6 fields**:
+
+```
+<device>       <mount point>   <fs type>   <options>   <dump>   <pass>
+/dev/xvdf1     /opt/images     ext4        defaults    0        0
+```
+
+Safer version, using the UUID (device names can change between reboots) and `nofail` (the instance still boots if the volume is missing):
+
+```
+blkid /dev/xvdf1
+UUID=<uuid-from-blkid>   /opt/images   ext4   defaults,nofail   0   0
+```
+
+Then test **before rebooting**:
+
+```
+umount /opt/images
+systemctl daemon-reload
+mount -a
+df -h /opt/images
+```
+
+`mount -a` mounts everything in fstab. If it prints no errors and `df -h` shows the volume, the line is correct.
+
+> ⚠️ A broken `/etc/fstab` line can stop the instance from booting. Always test with `mount -a` first.
+
+#### 7. Clean up
+
+On the instance:
+
+```
+umount /opt/images
+vi /etc/fstab        # remove the /opt/images line
+```
+
+In the console:
+
+```
+Volumes → select the volume → Actions → Detach volume
+Volumes → select the volume → Actions → Delete volume
+```
+
+- **Unmount and remove the fstab line first**, then detach. Detaching a mounted volume can corrupt data, and leaving the fstab line can break the next boot.
+- Wait for the state to show **available** before deleting.
+- Detached volumes still cost money until deleted.
+
+### Troubleshooting (issues I hit)
+
+| Error                                                                         | Cause                                                                  | Fix                                               |
+| ----------------------------------------------------------------------------- | ---------------------------------------------------------------------- | ------------------------------------------------- |
+| `mount: /opt/images: unknown filesystem type 'defaults'`                      | fstab line missing the **fs type** field (only 5 fields)               | Add the type: `... /opt/images ext4 defaults 0 0` |
+| `wrong fs type, bad option, bad superblock on /dev/xvda1`                     | Wrong device. `xvda1` is part of the **root disk**, not the new volume | Find the new disk with `lsblk -f` (e.g. `xvdf1`)  |
+| `(hint) your fstab has been modified, but systemd still uses the old version` | systemd cached the old fstab                                           | `systemctl daemon-reload`                         |
+| Volume not shown in the attach list                                           | Volume and instance are in different AZs                               | Create the volume in the instance's AZ            |
+
+### Lesson learned: broken fstab → instance stuck at 1/2 status checks
+
+**What happened:** I rebooted with a bad line in `/etc/fstab` (`/dev/xvda1 /opt/images ext4 defaults 0 0`). After that, the instance showed **1/2 checks passed**, even after rebooting or stopping and starting it, and SSH didn't work.
+
+**Why:**
+
+1. At boot, Linux mounts everything listed in `/etc/fstab`.
+2. The `/opt/images` mount failed, because `xvda1` isn't an ext4 partition (it's part of the root disk).
+3. The line had no `nofail`, so systemd treated the mount as required and **stopped the boot in emergency mode**.
+4. SSH never started, so the **instance status check** failed.
+
+| Check                 | Result    | Meaning                             |
+| --------------------- | --------- | ----------------------------------- |
+| System status check   | ✅ Passed | AWS hardware and network are fine   |
+| Instance status check | ❌ Failed | The OS inside didn't finish booting |
+
+Rebooting or stopping and starting doesn't help: every boot reads the same broken fstab.
+
+**Confirm it:**
+
+```
+EC2 → select the instance → Actions → Monitor and troubleshoot → Get system log
+```
+
+Look near the end for `Failed to mount /opt/images`, `Dependency failed for Local File Systems` or `You are in emergency mode`.
+
+**Fix option 1 (lab): replace the instance**
+
+Terminate it, launch a new one, redo the EBS steps with the correct fstab line, and test with `mount -a` before rebooting. Delete any leftover volumes.
+
+**Fix option 2 (keep the instance): rescue the root volume**
+
+1. **Stop** the broken instance.
+2. **Detach its root volume.** Note the device name first (instance's Storage tab, e.g. `/dev/xvda` or `/dev/sda1`).
+3. **Launch a helper instance in the same AZ** and attach the broken root volume to it as `/dev/sdf`.
+4. On the helper, mount it and fix the file:
+
+```
+lsblk -f                          # find the large xfs partition on the attached disk
+mkdir /rescue
+mount -o nouuid /dev/xvdf4 /rescue   # use the partition lsblk shows; nouuid avoids an XFS UUID clash
+vi /rescue/etc/fstab              # delete or comment out the bad line
+umount /rescue
+```
+
+5. Detach the volume from the helper, **reattach it to the original instance with the exact device name from step 2**, and start it.
+6. Terminate the helper instance.
+
+**How to prevent it:**
+
+- ✅ Run **`mount -a` before every reboot** after editing `/etc/fstab`.
+- ✅ Add **`nofail`** to extra disks (`defaults,nofail`), so a missing or broken volume doesn't block boot.
+- ✅ Use the **UUID** from `blkid` instead of device names like `/dev/xvdf1`.
+- ✅ Double-check the device with `lsblk -f`: never use the root disk (`xvda` / `nvme0n1`) for a data mount.

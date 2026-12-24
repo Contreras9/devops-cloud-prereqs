@@ -1,5 +1,15 @@
 # 07 – Cloud Computing with AWS
 
+## My setup vs the course
+
+|              | Course                                 | Me                                    |
+| ------------ | -------------------------------------- | ------------------------------------- |
+| Computer     | Windows                                | Mac (Apple Silicon)                   |
+| SSH client   | PuTTY (`.ppk` key)                     | Terminal, built-in `ssh` (`.pem` key) |
+| EC2 OS       | CentOS 7 (end of life since June 2024) | CentOS Stream 9 (x86_64)              |
+| SSH username | `centos`                               | `ec2-user`                            |
+| Region       |                                        | `us-east-1` (N. Virginia)             |
+
 ## Contents
 
 1. [What is Cloud Computing](#1-what-is-cloud-computing)
@@ -8,9 +18,11 @@
 4. [EC2](#4-ec2)
 5. [EC2 Demo](#5-ec2-demo)
 6. [EBS](#6-ebs)
-7. [ELB](#7-elb)
-8. [ELB Demo](#8-elb-demo)
-9. [CloudWatch](#9-cloudwatch)
+7. [EBS Demo](#7-ebs-demo)
+8. [ELB](#8-elb)
+9. [ELB Demo](#9-elb-demo)
+10. [CloudWatch](#10-cloudwatch)
+11. [CloudWatch Demo](#11-cloudwatch-demo)
 
 ---
 
@@ -38,7 +50,7 @@ _Lecture 51_
 | **PaaS** (Platform as a Service)       | Apps, data     | Everything underneath, including the OS | Elastic Beanstalk, RDS |
 | **SaaS** (Software as a Service)       | Just use it    | Everything                              | Gmail, Zoom            |
 
-> **Note:** I didn't take notes for this lecture. This section is a general summary, so check it against the lecture.
+> **Note:** General summary added later (no lecture notes taken). Check it against the lecture.
 
 ---
 
@@ -166,7 +178,7 @@ chmod 400 my-key.pem
 ssh -i my-key.pem ec2-user@<public-ip>
 ```
 
-- The username depends on the AMI: `ec2-user` (Amazon Linux), `ubuntu` (Ubuntu), `centos` (CentOS).
+- The username depends on the AMI: `ec2-user` (Amazon Linux, CentOS Stream 9), `ubuntu` (Ubuntu), `centos` (CentOS 7).
 
 ### Security groups
 
@@ -292,7 +304,7 @@ EC2 → Instances → Launch instances
 | Termination protection | Leave **Disabled** for labs (Advanced details)                                                                 |
 | User data (optional)   | A script that runs on first boot, e.g. to install `httpd` (Advanced details)                                   |
 
-> **Course vs my setup:** the course uses **CentOS 7**, which reached end of life in June 2024 (no updates, repos offline). I use **CentOS Stream 9**, the same commands as my Vagrant VMs. Check that the Marketplace listing's software charge is **$0.00/hr**.
+> **AMI tip:** CentOS 7 (used in the course) is end of life, with no updates and offline repos. CentOS Stream 9 uses the same commands as my Vagrant VMs. Check that the Marketplace listing's software charge is **$0.00/hr**.
 
 ### 4. Connect with SSH (Mac)
 
@@ -377,6 +389,12 @@ _Lecture 56_
 - Use `gp3` unless you have a specific reason. It's cheaper than `gp2` with the same or better performance.
 - HDD types (`st1`, `sc1`) can't be used as a root (boot) volume.
 
+---
+
+## 7. EBS Demo
+
+_Lecture 57_
+
 ### Useful commands
 
 | Command    | What it does                                           |
@@ -388,8 +406,6 @@ _Lecture 56_
 | `blkid`    | Show the UUID and filesystem type of each partition    |
 
 `fdisk -l` / `lsblk` show every disk, mounted or not. `df -h` shows only what's mounted.
-
----
 
 ### Lab: add a new disk to an instance
 
@@ -532,7 +548,7 @@ Volumes → select the volume → Actions → Delete volume
 
 **What happened:** I rebooted with a bad line in `/etc/fstab` (`/dev/xvda1 /opt/images ext4 defaults 0 0`). After that, the instance showed **1/2 checks passed**, even after rebooting or stopping and starting it, and SSH didn't work.
 
-**Why:**
+**Why (most likely cause):**
 
 1. At boot, Linux mounts everything listed in `/etc/fstab`.
 2. The `/opt/images` mount failed, because `xvda1` isn't an ext4 partition (it's part of the root disk).
@@ -585,7 +601,7 @@ umount /rescue
 
 ---
 
-## 7. ELB
+## 8. ELB
 
 _Lecture 58_
 
@@ -618,7 +634,7 @@ They don't have to match. For example, users connect to the load balancer on **8
 
 ### The 4 types of load balancers
 
-> **Note:** My notes said "three types" but listed four. ELB now supports **four** types. Gateway Load Balancer was added later, and the Classic Load Balancer is the old (previous-generation) one.
+> **Note:** ELB supports **four** types. Gateway Load Balancer is the newest, and Classic Load Balancer is the old (previous-generation) one.
 
 | Type                                | OSI layer       | Routes based on                                      | Protocols        | Best for                                                          |
 | ----------------------------------- | --------------- | ---------------------------------------------------- | ---------------- | ----------------------------------------------------------------- |
@@ -680,7 +696,7 @@ Load balancers are **billed by the hour** while they exist, even with no traffic
 
 ---
 
-## 8. ELB Demo
+## 9. ELB Demo
 
 _Lecture 59_
 
@@ -780,7 +796,7 @@ EC2 → Load Balancing → Load Balancers → Create load balancer → Applicati
 http://healthapp-web-alb-123456789.us-east-1.elb.amazonaws.com
 ```
 
-### Round robin
+#### Round robin
 
 - The load balancer sends requests to the backend servers **one at a time, in turn**:
   - 1st request → server 1
@@ -794,16 +810,6 @@ http://healthapp-web-alb-123456789.us-east-1.elb.amazonaws.com
 echo "<h1>Served by $(hostname)</h1>" | sudo tee /var/www/html/index.html
 ```
 
-### Troubleshooting
-
-| Symptom                                    | Likely cause                                          | Fix                                                                            |
-| ------------------------------------------ | ----------------------------------------------------- | ------------------------------------------------------------------------------ |
-| Targets **unhealthy**                      | httpd not running, or health check path doesn't exist | `systemctl status httpd`; check the path returns 200 with `curl -I localhost/` |
-| Targets unhealthy, httpd running           | Instance SG doesn't allow port 80 from the LB's SG    | Add inbound HTTP 80, Source = LB security group                                |
-| `503 Service Temporarily Unavailable`      | No healthy targets in the target group                | Fix the health check issue above                                               |
-| DNS name doesn't load                      | Using `https://`, or LB still provisioning            | Use `http://`, wait for **Active**                                             |
-| New instances from the AMI have no website | `httpd` wasn't **enabled** before creating the image  | `systemctl enable httpd`, recreate the AMI                                     |
-
 ### 7. Clean up (in this order)
 
 1. **Delete the load balancer**: Load Balancers → select → Actions → Delete. ⚠️ Load balancers are **billed by the hour**, even with no traffic, if not covered by the Free Tier.
@@ -814,9 +820,19 @@ echo "<h1>Served by $(hostname)</h1>" | sudo tee /var/www/html/index.html
 
 Deregistering an AMI **doesn't delete its snapshot**. The snapshot keeps costing storage until you delete it separately.
 
+### Troubleshooting
+
+| Symptom                                    | Likely cause                                          | Fix                                                                            |
+| ------------------------------------------ | ----------------------------------------------------- | ------------------------------------------------------------------------------ |
+| Targets **unhealthy**                      | httpd not running, or health check path doesn't exist | `systemctl status httpd`; check the path returns 200 with `curl -I localhost/` |
+| Targets unhealthy, httpd running           | Instance SG doesn't allow port 80 from the LB's SG    | Add inbound HTTP 80, Source = LB security group                                |
+| `503 Service Temporarily Unavailable`      | No healthy targets in the target group                | Fix the health check issue above                                               |
+| DNS name doesn't load                      | Using `https://`, or LB still provisioning            | Use `http://`, wait for **Active**                                             |
+| New instances from the AMI have no website | `httpd` wasn't **enabled** before creating the image  | `systemctl enable httpd`, recreate the AMI                                     |
+
 ---
 
-## 9. CloudWatch
+## 10. CloudWatch
 
 _Lecture 60_
 
@@ -833,3 +849,75 @@ _Lecture 60_
 | **Logs**    | Amazon CloudWatch Logs lets you **monitor, store and access your log files** from AWS sources               |
 
 > **Note:** **CloudWatch Events** is now called **Amazon EventBridge**. It's the same service, so you'll see both names.
+
+---
+
+## 11. CloudWatch Demo
+
+_Lecture 61_
+
+### 1. Enable detailed monitoring
+
+```
+EC2 → Instances → select the instance → Actions → Monitor and troubleshoot
+→ Manage detailed monitoring → Enable → Confirm
+```
+
+- **Basic monitoring** (default) sends metrics every **5 minutes**, free.
+- **Detailed monitoring** sends metrics every **1 minute**, so graphs update faster during the demo. It's **paid**, so disable it after the lab.
+
+### 2. Generate some load
+
+SSH into the instance, then install `stress` (it's in the EPEL repository):
+
+```
+sudo dnf install epel-release -y
+sudo dnf install stress -y
+```
+
+- **EPEL** (Extra Packages for Enterprise Linux) is an extra repository with packages that aren't in the default CentOS repos.
+
+Run `stress` to push the CPU up:
+
+```
+stress -c 1 -t 300
+```
+
+- `-c 1` = load 1 CPU core, `-t 300` = run for 300 seconds (5 minutes), then stop.
+- Run `stress` with no options to see all its options. Press **Ctrl+C** to stop early.
+- Check the load inside the instance with `top` (press `q` to quit).
+
+### 3. Check the metrics
+
+```
+CloudWatch → Metrics → All metrics → EC2 → Per-Instance Metrics
+```
+
+- Find your instance ID and select **CPUUtilization** to graph it.
+- You can also see the graphs on the instance itself: EC2 → select the instance → **Monitoring** tab.
+- With detailed monitoring, the CPU spike shows up within a few minutes.
+
+### 4. Set an alarm
+
+```
+CloudWatch → Alarms → All alarms → Create alarm → Select metric
+→ EC2 → Per-Instance Metrics → select the instance's CPUUtilization → Select metric
+```
+
+Then configure:
+
+| Setting            | Example                                                            |
+| ------------------ | ------------------------------------------------------------------ |
+| Statistic / Period | Average, 1 minute                                                  |
+| Condition          | Greater than **60** (%)                                            |
+| Notification       | Send to an SNS topic (your email). Confirm the subscription email. |
+| Alarm name         | e.g. `healthapp-web01-high-cpu`                                    |
+
+- Run `stress` again: when CPU stays above the threshold, the alarm changes from **OK** to **ALARM** and emails you.
+- When the load stops, it goes back to **OK**.
+
+### 5. Clean up
+
+- **Disable detailed monitoring**: Actions → Monitor and troubleshoot → Manage detailed monitoring → uncheck Enable.
+- **Delete the alarm** if you don't need it: CloudWatch → Alarms → select → Actions → Delete.
+- **Stop or terminate** the instance.

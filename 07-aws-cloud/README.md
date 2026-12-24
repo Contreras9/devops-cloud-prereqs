@@ -9,6 +9,7 @@
 5. [EC2 Demo](#5-ec2-demo)
 6. [EBS](#6-ebs)
 7. [ELB](#7-elb)
+8. [ELB Demo](#8-elb-demo)
 
 ---
 
@@ -675,3 +676,139 @@ Load balancers are **billed by the hour** while they exist, even with no traffic
 | ALB           | 7                      | Reads HTTP content (paths, hosts) |
 | NLB           | 4                      | Uses TCP/UDP ports only           |
 | GWLB          | 3                      | Handles IP packets                |
+
+---
+
+## 8. ELB Demo
+
+_Lecture 59_
+
+### Overview of the lab
+
+```
+1. Set up one web server instance (httpd + website), enabled at boot
+2. Create an AMI (image) from it
+3. Launch more instances from the AMI (in different AZs)
+4. Create a target group and register the instances
+5. Create the load balancer (listener → target group)
+6. Test with the load balancer's DNS name
+7. Clean up
+```
+
+### 1. Prepare the instance: services must survive a reboot
+
+Before creating an image, make sure the services start automatically at boot:
+
+```
+sudo systemctl enable httpd
+```
+
+- Creating an image **reboots the instance by default** (it's stopped and powered off briefly so the disk snapshot is consistent).
+- New instances launched from the AMI also **start from a cold boot**.
+- If `httpd` isn't **enabled**, it won't start after the reboot, and the new instances will come up **without the website running**.
+- `systemctl start` = start it now. `systemctl enable` = start it at every boot. You need **enable** for an AMI.
+
+### 2. Create an image (AMI)
+
+```
+EC2 → Instances → select the instance → Actions → Image and templates → Create image
+```
+
+- Give it a name, e.g. `healthapp-web-ami`.
+- **No reboot** option: unchecked (default) means AWS reboots the instance for a clean image. Leave it unchecked.
+- Wait until the AMI's status is **Available** (EC2 → Images → AMIs).
+- An AMI is stored as one or more **EBS snapshots** (EC2 → Elastic Block Store → Snapshots).
+
+### 3. Launch instances from the AMI
+
+Either:
+
+```
+EC2 → Images → AMIs → select the image → Launch instance from AMI
+```
+
+or:
+
+```
+EC2 → Instances → Launch instances → Application and OS Images → My AMIs
+```
+
+- Use the same key pair and security group as the original.
+- Put instances in **different AZs** (Network settings → Subnet) so the load balancer can survive an AZ failure.
+- Each new instance is an exact copy: same OS, `httpd`, website files.
+
+### 4. Create a target group
+
+```
+EC2 → Load Balancing → Target groups → Create target group
+```
+
+A target group is **required for Application and Network Load Balancers** (not for the Classic Load Balancer, which registers instances directly).
+
+| Setting           | Value                                                |
+| ----------------- | ---------------------------------------------------- |
+| Target type       | Instances                                            |
+| Name              | e.g. `healthapp-web-tg`                              |
+| Protocol / Port   | HTTP / 80 (the **backend port** where httpd listens) |
+| Health check path | `/` (or a page that exists, e.g. `/index.html`)      |
+
+Then **register the instances** (select them → Include as pending below → Create target group).
+
+### 5. Create the load balancer
+
+```
+EC2 → Load Balancing → Load Balancers → Create load balancer → Application Load Balancer
+```
+
+| Setting         | Value                                                                   |
+| --------------- | ----------------------------------------------------------------------- |
+| Name            | e.g. `healthapp-web-alb`                                                |
+| Scheme          | Internet-facing                                                         |
+| Network mapping | Default VPC, select **at least 2 AZs** (the ones your instances are in) |
+| Security group  | A **load balancer SG** allowing HTTP 80 from `0.0.0.0/0`                |
+| Listener        | HTTP : 80 → forward to the target group from step 4                     |
+
+**Security groups:** in the **instances'** security group, allow HTTP 80 **from the load balancer's security group** (choose it as the Source). Users then reach the instances only through the load balancer.
+
+### 6. Test it
+
+- Wait for the load balancer state to show **Active**, and the targets to show **healthy** (Target groups → Targets tab).
+- Copy the load balancer's **DNS name** and open it with **http**:
+
+```
+http://healthapp-web-alb-123456789.us-east-1.elb.amazonaws.com
+```
+
+### Round robin
+
+- The load balancer sends requests to the backend servers **one at a time, in turn**:
+  - 1st request → server 1
+  - 2nd request → server 2
+  - 3rd request → server 1
+  - 4th request → server 2, and so on
+- This is called **round robin**. It's the ALB's default routing algorithm.
+- To **see** it: give each instance a different page, then refresh the DNS name and watch it alternate:
+
+```
+echo "<h1>Served by $(hostname)</h1>" | sudo tee /var/www/html/index.html
+```
+
+### Troubleshooting
+
+| Symptom                                    | Likely cause                                          | Fix                                                                            |
+| ------------------------------------------ | ----------------------------------------------------- | ------------------------------------------------------------------------------ |
+| Targets **unhealthy**                      | httpd not running, or health check path doesn't exist | `systemctl status httpd`; check the path returns 200 with `curl -I localhost/` |
+| Targets unhealthy, httpd running           | Instance SG doesn't allow port 80 from the LB's SG    | Add inbound HTTP 80, Source = LB security group                                |
+| `503 Service Temporarily Unavailable`      | No healthy targets in the target group                | Fix the health check issue above                                               |
+| DNS name doesn't load                      | Using `https://`, or LB still provisioning            | Use `http://`, wait for **Active**                                             |
+| New instances from the AMI have no website | `httpd` wasn't **enabled** before creating the image  | `systemctl enable httpd`, recreate the AMI                                     |
+
+### 7. Clean up (in this order)
+
+1. **Delete the load balancer**: Load Balancers → select → Actions → Delete. ⚠️ Load balancers are **billed by the hour**, even with no traffic, if not covered by the Free Tier.
+2. **Delete the target group**: Target groups → select → Actions → Delete.
+3. **Terminate the instances.**
+4. **Deregister the AMI**: AMIs → select → Actions → Deregister AMI.
+5. **Delete its snapshot**: Elastic Block Store → Snapshots → select → Actions → Delete snapshot.
+
+Deregistering an AMI **doesn't delete its snapshot**. The snapshot keeps costing storage until you delete it separately.

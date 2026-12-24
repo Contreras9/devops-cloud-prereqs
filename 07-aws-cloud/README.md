@@ -8,6 +8,7 @@
 4. [EC2](#4-ec2)
 5. [EC2 Demo](#5-ec2-demo)
 6. [EBS](#6-ebs)
+7. [ELB](#7-elb)
 
 ---
 
@@ -579,3 +580,98 @@ umount /rescue
 - ✅ Add **`nofail`** to extra disks (`defaults,nofail`), so a missing or broken volume doesn't block boot.
 - ✅ Use the **UUID** from `blkid` instead of device names like `/dev/xvdf1`.
 - ✅ Double-check the device with `lsblk -f`: never use the root disk (`xvda` / `nvme0n1`) for a data mount.
+
+---
+
+## 7. ELB
+
+_Lecture 58_
+
+### Why load balancers?
+
+- Applications often run on a **cluster of servers** (several instances running the same app).
+- A cluster needs a single **endpoint** for users to connect to. That endpoint is usually a **load balancer**.
+- The load balancer **distributes incoming traffic across the backend servers**, so no single server is overloaded, and if one fails, traffic goes to the others.
+
+```
+                         ┌──▶  web01 (us-east-1a)
+Users ──▶ Load Balancer ─┼──▶  web02 (us-east-1b)
+          (one endpoint) └──▶  web03 (us-east-1c)
+```
+
+### Load balancer ports
+
+| Port                         | Where                | Meaning                                       | Example                    |
+| ---------------------------- | -------------------- | --------------------------------------------- | -------------------------- |
+| **Frontend port** (listener) | On the load balancer | The port it listens on for **user requests**  | 80 (HTTP), 443 (HTTPS)     |
+| **Backend port**             | On the servers       | The port the **service on the OS** listens on | 80 (Apache), 8080 (Tomcat) |
+
+They don't have to match. For example, users connect to the load balancer on **80**, and it forwards to Tomcat on **8080**.
+
+### Elastic Load Balancing (ELB)
+
+- **Elastic Load Balancing** distributes incoming application or network traffic across multiple **targets**, such as **EC2 instances, containers and IP addresses**, in **multiple Availability Zones**.
+- Spreading targets across AZs keeps the app available if one AZ fails.
+- AWS manages it: it scales automatically and you don't maintain the load balancer servers.
+
+### The 4 types of load balancers
+
+> **Note:** My notes said "three types" but listed four. ELB now supports **four** types. Gateway Load Balancer was added later, and the Classic Load Balancer is the old (previous-generation) one.
+
+| Type                                | OSI layer       | Routes based on                                      | Protocols        | Best for                                                          |
+| ----------------------------------- | --------------- | ---------------------------------------------------- | ---------------- | ----------------------------------------------------------------- |
+| **Application Load Balancer (ALB)** | 7 (Application) | Content of the request: URL path, host name, headers | HTTP, HTTPS      | Websites, web apps, microservices                                 |
+| **Network Load Balancer (NLB)**     | 4 (Transport)   | IP address and port                                  | TCP, UDP, TLS    | Very high performance, millions of requests per second, static IP |
+| **Gateway Load Balancer (GWLB)**    | 3 (Network)     | IP packets                                           | IP               | Third-party virtual appliances (firewalls, intrusion detection)   |
+| **Classic Load Balancer (CLB)**     | 4 and 7         | Application or network level information             | HTTP, HTTPS, TCP | Simple load balancing across EC2 instances (legacy)               |
+
+#### Classic Load Balancer
+
+- Routes traffic based on either **application- or network-level information**.
+- Ideal for **simple load balancing** of traffic across multiple EC2 instances.
+- **Previous generation.** AWS recommends ALB or NLB for new setups, but it's simple, so courses often start with it.
+
+#### Application Load Balancer
+
+- Routes traffic based on **advanced application-level information**, including the **content of the request**.
+- Examples of routing rules:
+  - **Path-based:** `/api/*` → API servers, `/images/*` → image servers
+  - **Host-based:** `shop.example.com` → shop servers, `blog.example.com` → blog servers
+- Sends traffic to **target groups** (groups of instances or containers).
+
+#### Network Load Balancer
+
+- Works at **layer 4 (Transport)** of the OSI model, so it looks only at IPs and ports, not the request content.
+- Can handle **millions of requests per second** with very low latency.
+- Provides a **static IP** per AZ (you can also assign an Elastic IP). ALB and CLB only give you a DNS name, and their IPs can change.
+
+#### Gateway Load Balancer
+
+- Sends traffic through **virtual appliances** such as firewalls or intrusion detection systems before it reaches the app.
+- Not common in beginner labs.
+
+### Key concepts
+
+| Term             | Meaning                                                                                                                                    |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Listener**     | The frontend protocol and port the load balancer listens on (e.g. HTTP:80)                                                                 |
+| **Target group** | The group of backend targets (instances, IPs, containers) and their port (ALB / NLB)                                                       |
+| **Health check** | The load balancer regularly tests each target (e.g. requests `/` on port 80). Unhealthy targets stop receiving traffic until they recover. |
+| **DNS name**     | The address users use, e.g. `my-alb-123456.us-east-1.elb.amazonaws.com`                                                                    |
+
+### Security groups with a load balancer
+
+- The **load balancer's security group** allows users in: HTTP 80 / HTTPS 443 from `0.0.0.0/0`.
+- The **instances' security group** should allow the backend port **only from the load balancer's security group**, not from the whole internet. That way users must go through the load balancer.
+
+### Cost
+
+Load balancers are **billed by the hour** while they exist, even with no traffic. **Delete them after the lab** (and the target groups), and terminate the instances behind them.
+
+### Connection to the networking section
+
+| Load balancer | OSI layer (section 06) | Why                               |
+| ------------- | ---------------------- | --------------------------------- |
+| ALB           | 7                      | Reads HTTP content (paths, hosts) |
+| NLB           | 4                      | Uses TCP/UDP ports only           |
+| GWLB          | 3                      | Handles IP packets                |

@@ -10,6 +10,7 @@
 6. [EBS](#6-ebs)
 7. [ELB](#7-elb)
 8. [ELB Demo](#8-elb-demo)
+9. [CloudWatch](#9-cloudwatch)
 
 ---
 
@@ -812,3 +813,23 @@ echo "<h1>Served by $(hostname)</h1>" | sudo tee /var/www/html/index.html
 5. **Delete its snapshot**: Elastic Block Store → Snapshots → select → Actions → Delete snapshot.
 
 Deregistering an AMI **doesn't delete its snapshot**. The snapshot keeps costing storage until you delete it separately.
+
+---
+
+## 9. CloudWatch
+
+_Lecture 60_
+
+### What is CloudWatch?
+
+**Amazon CloudWatch** monitors the **performance of your AWS environment** using standard infrastructure metrics.
+
+### Main components
+
+| Component   | What it does                                                                                                |
+| ----------- | ----------------------------------------------------------------------------------------------------------- |
+| **Metrics** | AWS CloudWatch allows you to **record metrics** for services (e.g. EC2 CPU utilization)                     |
+| **Events**  | AWS Events delivers a **near real-time stream of system events** that describe **changes in AWS resources** |
+| **Logs**    | Amazon CloudWatch Logs lets you **monitor, store and access your log files** from AWS sources               |
+
+> **Note:** **CloudWatch Events** is now called **Amazon EventBridge**. It's the same service, so you'll see both names.

@@ -23,6 +23,8 @@
 9. [ELB Demo](#9-elb-demo)
 10. [CloudWatch](#10-cloudwatch)
 11. [CloudWatch Demo](#11-cloudwatch-demo)
+12. [RDS](#12-rds)
+13. [RDS Demo](#13-rds-demo)
 
 ---
 
@@ -921,3 +923,35 @@ Then configure:
 - **Disable detailed monitoring**: Actions → Monitor and troubleshoot → Manage detailed monitoring → uncheck Enable.
 - **Delete the alarm** if you don't need it: CloudWatch → Alarms → select → Actions → Delete.
 - **Stop or terminate** the instance.
+
+---
+
+## 12. RDS
+
+_Lecture 62_
+
+### What is RDS?
+
+**Amazon RDS** (Relational Database Service) is a **managed, distributed relational database service**. AWS runs the database servers for you.
+
+### Key features
+
+| Feature                                     | Meaning                                                                                                        |
+| ------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| **High availability: Multi-AZ deployments** | RDS keeps a standby copy of the database in another AZ. If the main one fails, it switches over automatically. |
+| **Effortless scaling**                      | Increase storage or move to a bigger instance size without rebuilding the database.                            |
+| **Read replicas for performance**           | Read-only copies of the database. Apps send read queries to them, which takes load off the main database.      |
+
+### How it fits into an application
+
+```
+Users ──▶ Load Balancer ──▶ EC2 instances (app) ──▶ Amazon RDS (database)
+                                                     private network (VPC)
+```
+
+- The **EC2 instances** run the application. If it needs a database, use **Amazon RDS**.
+- Users access the **load balancer**, which sends requests to the EC2 instances. When an instance needs to **read or write data**, it connects to RDS.
+- RDS is usually kept in a **private network** inside the **VPC** (Virtual Private Cloud). It can be placed in a public network, but private is the norm, so only the app servers can reach it.
+- **AWS handles the maintenance and management** of the database (patching, backups, failover), so you don't need to worry much about the database itself.
+
+---

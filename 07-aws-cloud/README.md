@@ -955,3 +955,85 @@ Users ──▶ Load Balancer ──▶ EC2 instances (app) ──▶ Amazon RDS
 - **AWS handles the maintenance and management** of the database (patching, backups, failover), so you don't need to worry much about the database itself.
 
 ---
+
+## 13. RDS Demo
+
+_Lecture 63_
+
+RDS is **Platform as a Service (PaaS)**: you select a database engine, fill out the settings, and AWS gives you an **endpoint** to connect to. No servers to install or manage.
+
+### 1. Create the database
+
+```
+Aurora and RDS → Databases → Create database → Full configuration
+```
+
+| Setting                    | Choose                                                  |
+| -------------------------- | ------------------------------------------------------- |
+| Engine                     | MySQL (or MariaDB)                                      |
+| Template                   | **Free tier**                                           |
+| DB instance identifier     | e.g. `healthapp-db`                                     |
+| Master username / password | e.g. `admin` and a password you'll remember             |
+| Instance class             | `db.t3.micro` / `db.t4g.micro` (Free Tier)              |
+| Connectivity               | Same **VPC** as the EC2 instance, **Public access: No** |
+
+Creation takes a few minutes. Wait for the status **Available**.
+
+### 2. Install the MySQL client on the EC2 instance
+
+```
+ssh -i ~/.ssh/<key>.pem ec2-user@<public-ip>
+sudo dnf install mariadb -y
+```
+
+- `mariadb` is only the **client** (`mysql` command). The database itself runs on RDS.
+- The course uses `yum` on CentOS 7. On CentOS Stream 9, `yum` and `dnf` both work.
+
+### 3. Allow the instance to reach the database
+
+```
+Databases → select the DB → Connectivity & security → click the VPC security group link
+→ Inbound rules → Edit inbound rules
+```
+
+Add a rule:
+
+| Type         | Port | Source                                                                         |
+| ------------ | ---- | ------------------------------------------------------------------------------ |
+| MySQL/Aurora | 3306 | The **EC2 instance's security group** (or its **private IP**, as `x.x.x.x/32`) |
+
+- One of the two is enough. The **security group** is better: it keeps working if the IP changes or you add more instances.
+- Use the **private** IP, not the public one: EC2 and RDS talk inside the VPC.
+
+### 4. Connect and test
+
+Copy the **Endpoint** from Connectivity & security, then:
+
+```
+mysql -h <endpoint> -u admin -p
+```
+
+```
+show databases;
+```
+
+- `-p` prompts for the password.
+- `show databases;` lists the databases, which confirms the connection works. Type `exit` to leave.
+
+### 5. Clean up
+
+```
+Databases → select the DB → Actions → Delete
+```
+
+- For a lab, **uncheck "Create final snapshot"** and **"Retain automated backups"**, then confirm. Otherwise the snapshot and backups keep costing storage.
+- Remove the 3306 inbound rule if you're keeping the security group, and stop or terminate the EC2 instance.
+
+### Troubleshooting
+
+| Symptom                          | Likely cause                                            | Fix                                              |
+| -------------------------------- | ------------------------------------------------------- | ------------------------------------------------ |
+| `mysql` hangs, then times out    | RDS security group doesn't allow 3306 from the instance | Add the inbound rule in step 3                   |
+| `Access denied for user 'admin'` | Wrong username or password                              | Use the master username and password from step 1 |
+| `Unknown MySQL server host`      | Endpoint copied wrong, or DB still being created        | Copy the endpoint again, wait for **Available**  |
+| `mysql: command not found`       | Client not installed                                    | `sudo dnf install mariadb -y`                    |
